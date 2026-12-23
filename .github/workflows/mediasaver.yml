@@ -1,0 +1,68 @@
+name: MediaSaver ARM64
+on:
+  push:
+    branches: [mediasaver]
+    paths:
+      - '.github/workflows/mediasaver.yml'
+      - 'mobile/android/fenix/mediasaver-build.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mediasaver-arm64
+  cancel-in-progress: true
+jobs:
+  android:
+    if: github.repository == 'VIGABANC/firefox' && github.ref == 'refs/heads/mediasaver'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      BASE_SHA: dc5e15d9be7e8ee3fc4de7b010fbc7a06a9a07f2
+      MOZ_AUTOMATION: ''
+      MACH_TELEMETRY_NO_SUBMIT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 64
+          persist-credentials: false
+      - name: Verify release ancestry and configure Android artifact mode
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          git rev-parse HEAD
+          cat browser/config/version.txt
+          df -h .
+          cat > mozconfig <<'CONFIG'
+          ac_add_options --enable-project=mobile/android
+          ac_add_options --enable-artifact-builds
+          ac_add_options --target=aarch64
+          mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/objdir-frontend
+          CONFIG
+          ./mach --no-interactive bootstrap --application-choice=mobile_android_artifact_mode --no-agentic-tools
+      - name: Build Fenix
+        run: |
+          set -euo pipefail
+          ./mach build
+          ./mach gradle fenix:assembleDebug
+      - name: Verify and collect only the ARM64 APK
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          mkdir -p output
+          mapfile -t apks < <(find . -path '*/outputs/apk/*' -iname '*arm64-v8a*debug*.apk' -ipath '*fenix*')
+          printf '%s\n' "${apks[@]}"
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" output/Fenix-arm64.apk
+          cd output
+          "$tools/apksigner" verify --verbose --print-certs Fenix-arm64.apk
+          "$tools/aapt2" dump badging Fenix-arm64.apk > manifest.txt
+          grep -Fx "native-code: 'arm64-v8a'" manifest.txt
+          unzip -Z1 Fenix-arm64.apk | grep -Fx 'lib/arm64-v8a/libxul.so'
+          sha256sum Fenix-arm64.apk | tee SHA256SUMS
+          echo "$GITHUB_SHA" > revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fenix-arm64-${{ github.sha }}
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
