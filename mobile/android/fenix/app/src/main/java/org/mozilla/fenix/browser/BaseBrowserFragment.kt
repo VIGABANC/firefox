@@ -449,6 +449,9 @@ abstract class BaseBrowserFragment :
         val profilerStartTime = requireComponents.core.engine.profiler?.getProfilerTime()
 
         initializeUI(view)
+        if (customTabSessionId == null) {
+            org.mozilla.fenix.mediasaver.MediaProbe.attach(binding.browserLayout, viewLifecycleOwner, requireComponents.core.store)
+        }
 
         appLinksFeature.set(
             feature =

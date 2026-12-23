@@ -442,8 +442,8 @@ class Core(
                 engine.installBuiltInWebExtension(
                     id = "probe@mediasaver.local",
                     url = "resource://android/assets/extensions/mediasaver/",
-                    onSuccess = { android.util.Log.i("MediaSaver", "Shield ready") },
-                    onError = { android.util.Log.w("MediaSaver", "Shield unavailable") },
+                    onSuccess = { extension -> org.mozilla.fenix.mediasaver.MediaProbe.install(this, extension) },
+                    onError = { org.mozilla.fenix.mediasaver.MediaProbe.unavailable() },
                 )
 
                 WebNotificationFeature(

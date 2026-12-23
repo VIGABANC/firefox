@@ -1,0 +1,147 @@
+package org.mozilla.fenix.mediasaver
+
+import android.content.Context
+import android.graphics.Color
+import android.net.Uri
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.Toast
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import mozilla.components.browser.state.selector.selectedTab
+import mozilla.components.browser.state.store.BrowserStore
+import mozilla.components.concept.engine.EngineSession
+import mozilla.components.concept.engine.webextension.MessageHandler
+import mozilla.components.concept.engine.webextension.WebExtension
+import mozilla.components.lib.state.ext.flowScoped
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Ephemeral discovery. Only the built-in top-document script gets the media channel. */
+internal object MediaProbe {
+    private class Page(val session: EngineSession, val url: String) {
+        val nonce = UUID.randomUUID().toString()
+        var items = JSONArray()
+        var version = 0
+    }
+
+    private val pages = mutableMapOf<String, Page>()
+    private val changes = MutableStateFlow(0L)
+    private var failed = false
+
+    fun unavailable() {
+        failed = true
+        changes.value++
+    }
+
+    fun install(store: BrowserStore, extension: WebExtension) {
+        store.flowScoped(dispatcher = Dispatchers.Main) { flow ->
+            flow.collect { state ->
+                val normal = state.tabs.filterNot { it.content.private }
+                pages.keys.retainAll(normal.map { it.id }.toSet())
+                normal.forEach { tab ->
+                    val session = tab.engineState.engineSession
+                    val url = tab.content.url
+                    if (session == null || !url.startsWith("https://")) {
+                        pages.remove(tab.id)
+                        return@forEach
+                    }
+                    val old = pages[tab.id]
+                    if (old == null || old.session !== session || old.url != url) {
+                        pages[tab.id] = Page(session, url)
+                    }
+                    if (!extension.hasContentMessageHandler(session, "media")) {
+                        extension.registerContentMessageHandler(session, "media", Receiver(store, tab.id))
+                    }
+                }
+                changes.value++
+            }
+        }
+    }
+
+    private class Receiver(val store: BrowserStore, val id: String) : MessageHandler {
+        override fun onMessage(message: Any, source: EngineSession?): Any? {
+            val m = message as? JSONObject ?: return null
+            val page = pages[id] ?: return null
+            val tab = store.state.tabs.firstOrNull { it.id == id } ?: return null
+            if (tab.content.private || source !== page.session || source !== tab.engineState.engineSession ||
+                tab.content.url != page.url || page.url != m.optString("page")) return null
+            if (m.optBoolean("hello")) return page.nonce
+            if (page.nonce != m.optString("token") || m.toString().length > 16384) return null
+            val items = m.optJSONArray("items") ?: return null
+            if (items.length() > 30) return null
+            val authority = Uri.parse(page.url).authority ?: return null
+            for (i in 0 until items.length()) {
+                val formats = items.optJSONObject(i)?.optJSONArray("formats") ?: return null
+                if (formats.length() !in 1..8) return null
+                for (j in 0 until formats.length()) {
+                    val media = Uri.parse(formats.optJSONObject(j)?.optString("url") ?: return null)
+                    if (media.scheme != "https" || media.userInfo != null ||
+                        !authority.equals(media.authority, ignoreCase = true)) return null
+                }
+            }
+            if (page.items.toString() != items.toString()) {
+                page.items = items
+                page.version++
+                changes.value++
+            }
+            return true
+        }
+    }
+
+    fun attach(container: CoordinatorLayout, owner: LifecycleOwner, store: BrowserStore) {
+        val ctx = container.context
+        val density = ctx.resources.displayMetrics.density
+        val button = Button(ctx).apply {
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(8, 86, 190))
+            elevation = 10 * density
+        }
+        val params = CoordinatorLayout.LayoutParams(-2, (56 * density).toInt()).apply {
+            gravity = Gravity.BOTTOM or Gravity.END
+            marginEnd = (12 * density).toInt()
+            bottomMargin = (116 * density).toInt()
+        }
+        container.addView(button, params)
+        owner.lifecycleScope.launch {
+            changes.collect {
+                val tab = store.state.selectedTab
+                val page = tab?.let { pages[it.id] }
+                button.visibility = if (tab == null || tab.content.private || tab.content.fullScreen ||
+                    !tab.content.url.startsWith("https://")) View.GONE else View.VISIBLE
+                val label = if (failed) "Scan unavailable" else "Save " + (page?.items?.length() ?: 0)
+                if (button.text.toString() != label) button.text = label
+                button.isEnabled = tab != null && !tab.content.loading
+            }
+        }
+        button.setOnClickListener {
+            val tab = store.state.selectedTab ?: return@setOnClickListener
+            val page = pages[tab.id]
+            if (tab.content.private || tab.content.loading) return@setOnClickListener
+            if (page == null || page.items.length() == 0) {
+                Toast.makeText(ctx, "No supported main media", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val revision = page.version
+            review(ctx, page.items) {
+                val now = store.state.selectedTab
+                now != null && now.id == tab.id && !now.content.private &&
+                    !now.content.loading && now.content.url == page.url &&
+                    now.engineState.engineSession === page.session &&
+                    pages[now.id] === page && page.version == revision
+            }
+        }
+    }
+
+    private fun review(ctx: Context, items: JSONArray, valid: () -> Boolean) {
+        if (valid()) android.app.AlertDialog.Builder(ctx).setTitle("Detected media")
+            .setItems(Array(items.length()) { items.getJSONObject(it).optString("title") }, null).show()
+    }
+}
