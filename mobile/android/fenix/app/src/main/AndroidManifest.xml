@@ -74,9 +74,9 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@drawable/mediasaver_icon"
+        android:label="@string/mediasaver_name"
+        android:roundIcon="@drawable/mediasaver_icon"
         android:supportsRtl="true"
         android:theme="@style/NormalTheme"
         android:usesCleartextTraffic="true"
@@ -755,7 +755,7 @@
 
         <service android:name=".autofill.AutofillService"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="@string/mediasaver_name"
             android:permission="android.permission.BIND_AUTOFILL_SERVICE">
             <intent-filter>
                 <action android:name="android.service.autofill.AutofillService"/>

@@ -48,7 +48,7 @@ android {
             arg("room.schemaLocation", "$projectDir/schemas".toString())
         }
 
-        applicationId "org.mozilla"
+        applicationId "com.mediasaver"
         minSdk config.minSdkVersion
         targetSdk config.targetSdkVersion
         versionCode 1

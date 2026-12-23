@@ -243,7 +243,7 @@ class Settings(
     val showPocketSponsoredStories by
         lazyFeatureFlagBooleanPreference(
             key = appContext.getPreferenceKey(R.string.pref_key_pocket_sponsored_stories),
-            defaultValue = { homescreenSections[HomeScreenSection.POCKET_SPONSORED_STORIES] == true },
+            defaultValue = { false },
             featureFlag = ContentRecommendationsFeatureHelper.isPocketSponsoredStoriesFeatureEnabled(appContext),
         )
 
@@ -2422,7 +2422,7 @@ class Settings(
     var showContileFeature by
         booleanPreference(
             key = appContext.getPreferenceKey(R.string.pref_key_enable_contile),
-            default = true,
+            default = false,
         )
 
     /** Blocklist used to filter items from the home screen that have previously been removed. */
@@ -2817,7 +2817,7 @@ class Settings(
     var showSponsoredSuggestions by
         lazyFeatureFlagBooleanPreference(
             key = appContext.getPreferenceKey(R.string.pref_key_show_sponsored_suggestions),
-            defaultValue = { enableFxSuggest },
+            defaultValue = { false },
             featureFlag = FeatureFlags.FX_SUGGEST,
         )
 
@@ -3320,7 +3320,7 @@ class Settings(
     var suppressSponsoredTopSitesEnabled by
         booleanPreference(
             key = appContext.getPreferenceKey(R.string.pref_key_suppress_sponsored_tiles),
-            default = { FxNimbus.features.suppressSponsoredTopSites.value().enabled },
+            default = { true },
         )
 
     /** Indicates whether or not to show the checklist feature. */

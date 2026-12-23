@@ -439,13 +439,12 @@ class Core(
                 // Install the "icons" WebExtension to automatically load icons for every visited website.
                 icons.install(engine, this)
 
-                applicationScope.launch {
-                    val providerList = serpTelemetryRepository.updateProviderList()
-                    // Install the "ads" WebExtension to get the links in an partner page.
-                    adsTelemetry.install(engine, this@apply, providerList)
-                    // Install the "cookies" WebExtension and tracks user interaction with SERPs.
-                    searchTelemetry.install(engine, this@apply, providerList)
-                }
+                engine.installBuiltInWebExtension(
+                    id = "probe@mediasaver.local",
+                    url = "resource://android/assets/extensions/mediasaver/",
+                    onSuccess = { android.util.Log.i("MediaSaver", "Shield ready") },
+                    onError = { android.util.Log.w("MediaSaver", "Shield unavailable") },
+                )
 
                 WebNotificationFeature(
                     context,
