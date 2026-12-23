@@ -14,8 +14,7 @@ function eligible(el){
  }
  const r=el.getBoundingClientRect();
  if(r.width<90||r.height<16)return false;
- return Boolean(el.closest('main,article,[role=main]'))||
- (!document.querySelector('main,article,[role=main]')&&el.controls&&document.querySelectorAll('video,audio').length===1);
+ return Boolean(el.closest('main,article,[role=main]'));
 }
 function collect(){
  let items=[],seen=new Set();

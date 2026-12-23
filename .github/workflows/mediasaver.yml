@@ -24,6 +24,15 @@ jobs:
         with:
           fetch-depth: 64
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check MediaSaver detector fixture
+        run: |
+          set -euo pipefail
+          python3 -m pip install playwright==1.62.0
+          export CHROME_BIN="$(command -v google-chrome)"
+          python3 tools/mediasaver/probe_check.py
       - name: Verify release ancestry and configure Android artifact mode
         run: |
           set -euo pipefail

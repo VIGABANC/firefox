@@ -131,7 +131,7 @@ internal object MediaProbe {
                 return@setOnClickListener
             }
             val revision = page.version
-            review(ctx, page.items) {
+            review(ctx, page.items, "${tab.id}:${page.nonce}:$revision") {
                 val now = store.state.selectedTab
                 now != null && now.id == tab.id && !now.content.private &&
                     !now.content.loading && now.content.url == page.url &&
@@ -139,9 +139,26 @@ internal object MediaProbe {
                     pages[now.id] === page && page.version == revision
             }
         }
+        button.setOnLongClickListener {
+            val jobs = SaveLedger(ctx).use { it.recent() }
+            android.app.AlertDialog.Builder(ctx)
+                .setTitle("MediaSaver queue and files")
+                .setItems(jobs.map { "${it.state} · ${it.bytes / 1_048_576} MB" }.toTypedArray()) { _, index ->
+                    jobs[index].output?.let { output ->
+                        val uri = Uri.parse(output)
+                        val open = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                            .setDataAndType(uri, ctx.contentResolver.getType(uri) ?: "*/*")
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        try { ctx.startActivity(open) } catch (_: RuntimeException) {
+                            Toast.makeText(ctx, "No player available", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }.setPositiveButton("Close", null).show()
+            true
+        }
     }
 
-    private fun review(ctx: Context, items: JSONArray, valid: () -> Boolean) {
+    private fun review(ctx: Context, items: JSONArray, batchSeed: String, valid: () -> Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             Toast.makeText(ctx, "Saving requires Android 10 or newer", Toast.LENGTH_LONG).show()
             return
@@ -167,11 +184,23 @@ internal object MediaProbe {
             orientation = android.widget.LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
         }
+        val boxes = ArrayList<android.widget.CheckBox>()
+        list.addView(Button(ctx).apply {
+            isAllCaps = false
+            text = "Select all eligible"
+            setOnClickListener { boxes.forEach { it.isChecked = true } }
+        })
+        list.addView(Button(ctx).apply {
+            isAllCaps = false
+            text = "Clear"
+            setOnClickListener { boxes.forEach { it.isChecked = false } }
+        })
         rows.forEachIndexed { index, row ->
             val check = android.widget.CheckBox(ctx).apply {
                 text = row.first
                 setOnCheckedChangeListener { _, checked -> chosen[index] = checked }
             }
+            boxes.add(check)
             list.addView(check)
             val format = Button(ctx).apply {
                 isAllCaps = false
@@ -214,6 +243,9 @@ internal object MediaProbe {
                         }
                         val intent = android.content.Intent(ctx, MediaTransferService::class.java)
                             .putStringArrayListExtra("urls", ArrayList(urls))
+                            .putExtra("batch", UUID.nameUUIDFromBytes(
+                                (batchSeed + urls.joinToString("\u0000")).toByteArray(Charsets.UTF_8),
+                            ).toString())
                         try {
                             androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
                         } catch (_: RuntimeException) {
@@ -222,4 +254,5 @@ internal object MediaProbe {
                     }.show()
             }.show()
     }
+
 }
