@@ -26,7 +26,7 @@ import org.json.JSONObject
 
 /** Ephemeral discovery. Only the built-in top-document script gets the media channel. */
 internal object MediaProbe {
-    private class Page(val session: EngineSession, val url: String) {
+    private class Page(val session: EngineSession, val url: String, var loading: Boolean) {
         val nonce = UUID.randomUUID().toString()
         var items = JSONArray()
         var version = 0
@@ -54,8 +54,11 @@ internal object MediaProbe {
                         return@forEach
                     }
                     val old = pages[tab.id]
-                    if (old == null || old.session !== session || old.url != url) {
-                        pages[tab.id] = Page(session, url)
+                    if (old == null || old.session !== session || old.url != url ||
+                        (!old.loading && tab.content.loading)) {
+                        pages[tab.id] = Page(session, url, tab.content.loading)
+                    } else {
+                        old.loading = tab.content.loading
                     }
                     if (!extension.hasContentMessageHandler(session, "media")) {
                         extension.registerContentMessageHandler(session, "media", Receiver(store, tab.id))
@@ -127,7 +130,7 @@ internal object MediaProbe {
             val page = pages[tab.id]
             if (tab.content.private || tab.content.loading) return@setOnClickListener
             if (page == null || page.items.length() == 0) {
-                Toast.makeText(ctx, "No supported main media", Toast.LENGTH_SHORT).show()
+                userProvidedLink(ctx)
                 return@setOnClickListener
             }
             val revision = page.version
@@ -156,6 +159,43 @@ internal object MediaProbe {
                 }.setPositiveButton("Close", null).show()
             true
         }
+    }
+
+    private fun userProvidedLink(ctx: Context) {
+        val input = android.widget.EditText(ctx).apply {
+            hint = "https://publisher.example/video.mp4"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        android.app.AlertDialog.Builder(ctx)
+            .setTitle("No supported main media")
+            .setMessage("You can review a direct file link you provide. It will not be labeled official.")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Review link") { _, _ ->
+                val raw = input.text.toString().trim()
+                val uri = Uri.parse(raw)
+                val direct = uri.scheme == "https" && uri.userInfo == null && uri.host != null &&
+                    (uri.port == -1 || uri.port == 443) && raw.length <= 2048 &&
+                    Regex("\\.(mp4|m4a|mp3|webm)$", RegexOption.IGNORE_CASE).containsMatchIn(uri.path.orEmpty())
+                if (!direct || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    Toast.makeText(ctx, "Use a direct HTTPS media link on Android 10+", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                android.app.AlertDialog.Builder(ctx)
+                    .setTitle("Save user-provided file?")
+                    .setMessage("This link has no verified publisher page. Save only media you have permission to download.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        val intent = android.content.Intent(ctx, MediaTransferService::class.java)
+                            .putStringArrayListExtra("urls", arrayListOf(raw))
+                            .putExtra("batch", UUID.nameUUIDFromBytes(raw.toByteArray(Charsets.UTF_8)).toString())
+                        try {
+                            androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
+                        } catch (_: RuntimeException) {
+                            Toast.makeText(ctx, "Unable to start download", Toast.LENGTH_LONG).show()
+                        }
+                    }.show()
+            }.show()
     }
 
     private fun review(ctx: Context, items: JSONArray, batchSeed: String, valid: () -> Boolean) {
