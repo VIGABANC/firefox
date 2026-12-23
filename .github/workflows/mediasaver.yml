@@ -18,7 +18,6 @@ jobs:
     timeout-minutes: 100
     env:
       BASE_SHA: dc5e15d9be7e8ee3fc4de7b010fbc7a06a9a07f2
-      MOZ_AUTOMATION: ''
       MACH_TELEMETRY_NO_SUBMIT: '1'
     steps:
       - uses: actions/checkout@v4
