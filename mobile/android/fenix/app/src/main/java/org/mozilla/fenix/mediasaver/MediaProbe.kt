@@ -171,13 +171,17 @@ internal object MediaProbe {
             for (j in 0 until formats.length()) {
                 val format = formats.optJSONObject(j) ?: continue
                 val url = format.optString("url")
-                if (url.startsWith("https://")) {
+                val path = Uri.parse(url).path.orEmpty()
+                if (url.startsWith("https://") && Regex("\\.(mp4|m4a|mp3|webm)$", RegexOption.IGNORE_CASE).containsMatchIn(path)) {
                     choices.add(format.optString("label") to url)
                 }
             }
             if (choices.isNotEmpty()) rows.add(item.optString("title") to choices)
         }
-        if (rows.isEmpty()) return
+        if (rows.isEmpty()) {
+            Toast.makeText(ctx, "No supported direct files on this page", Toast.LENGTH_LONG).show()
+            return
+        }
         val chosen = BooleanArray(rows.size)
         val formats = IntArray(rows.size)
         val list = android.widget.LinearLayout(ctx).apply {

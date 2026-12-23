@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.graphics.drawable.Icon
 import android.content.ContentValues
 import android.content.Intent
 import android.media.MediaExtractor
@@ -114,9 +115,12 @@ class MediaTransferService : Service() {
         if (job != null) {
             val cancel = Intent(this, MediaTransferService::class.java)
                 .setAction("org.mozilla.fenix.mediasaver.CANCEL").putExtra("job", job)
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel",
+            builder.addAction(Notification.Action.Builder(
+                Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+                "Cancel",
                 PendingIntent.getService(this, job.hashCode(), cancel,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
+            ).build())
         }
         return builder.build()
     }

@@ -41,6 +41,14 @@ async def main():
       except Exception as e:
         failed+=1
         print(name,'FAIL',str(e)[:350])
+    signed='<main><video controls width="500" height="300" src="https://fixture.test/media/lesson.mp4?signature=fixture-secret"></video></main>'
+    try:
+      result=await check(page,signed,1)
+      assert result[0]['formats'][0]['url'].endswith('?signature=fixture-secret')
+      print('Signed URL intact PASS 1')
+    except Exception as e:
+      failed+=1
+      print('Signed URL intact FAIL',str(e)[:120])
     await browser.close()
     assert failed==0, f'{failed} fixture cases failed'
 
