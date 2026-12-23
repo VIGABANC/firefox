@@ -4,7 +4,7 @@ on:
     branches: [mediasaver]
     paths:
       - '.github/workflows/mediasaver.yml'
-      - 'mobile/android/fenix/mediasaver-build.txt'
+      - 'mobile/android/fenix/app/**'
   workflow_dispatch:
 permissions:
   contents: read
