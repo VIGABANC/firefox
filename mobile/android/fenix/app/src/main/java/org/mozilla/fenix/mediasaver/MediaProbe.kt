@@ -1,6 +1,7 @@
 package org.mozilla.fenix.mediasaver
 
 import android.content.Context
+import android.os.Build
 import android.graphics.Color
 import android.net.Uri
 import android.view.Gravity
@@ -141,7 +142,84 @@ internal object MediaProbe {
     }
 
     private fun review(ctx: Context, items: JSONArray, valid: () -> Boolean) {
-        if (valid()) android.app.AlertDialog.Builder(ctx).setTitle("Detected media")
-            .setItems(Array(items.length()) { items.getJSONObject(it).optString("title") }, null).show()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            Toast.makeText(ctx, "Saving requires Android 10 or newer", Toast.LENGTH_LONG).show()
+            return
+        }
+        val rows = ArrayList<Pair<String, List<Pair<String, String>>>>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val formats = item.optJSONArray("formats") ?: continue
+            val choices = ArrayList<Pair<String, String>>()
+            for (j in 0 until formats.length()) {
+                val format = formats.optJSONObject(j) ?: continue
+                val url = format.optString("url")
+                if (url.startsWith("https://")) {
+                    choices.add(format.optString("label") to url)
+                }
+            }
+            if (choices.isNotEmpty()) rows.add(item.optString("title") to choices)
+        }
+        if (rows.isEmpty()) return
+        val chosen = BooleanArray(rows.size)
+        val formats = IntArray(rows.size)
+        val list = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+        }
+        rows.forEachIndexed { index, row ->
+            val check = android.widget.CheckBox(ctx).apply {
+                text = row.first
+                setOnCheckedChangeListener { _, checked -> chosen[index] = checked }
+            }
+            list.addView(check)
+            val format = Button(ctx).apply {
+                isAllCaps = false
+                text = row.second[0].first
+                setOnClickListener {
+                    android.app.AlertDialog.Builder(ctx)
+                        .setTitle(row.first)
+                        .setSingleChoiceItems(row.second.map { it.first }.toTypedArray(), formats[index]) { dialog, selected ->
+                            formats[index] = selected
+                            text = row.second[selected].first
+                            dialog.dismiss()
+                        }.show()
+                }
+            }
+            list.addView(format)
+        }
+        val scroll = android.widget.ScrollView(ctx).apply { addView(list) }
+        android.app.AlertDialog.Builder(ctx)
+            .setTitle("Select media")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Review") { _, _ ->
+                if (!valid()) {
+                    Toast.makeText(ctx, "Page changed. Select again.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val urls = rows.indices.filter { chosen[it] }.map { rows[it].second[formats[it]].second }
+                if (urls.isEmpty()) {
+                    Toast.makeText(ctx, "Select a format", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                android.app.AlertDialog.Builder(ctx)
+                    .setTitle("Save " + urls.size + " files?")
+                    .setMessage("Save media you have permission to download. Files will appear in Downloads / MediaSaver.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Save") { _, _ ->
+                        if (!valid()) {
+                            Toast.makeText(ctx, "Page changed. Select again.", Toast.LENGTH_SHORT).show()
+                            return@setPositiveButton
+                        }
+                        val intent = android.content.Intent(ctx, MediaTransferService::class.java)
+                            .putStringArrayListExtra("urls", ArrayList(urls))
+                        try {
+                            androidx.core.content.ContextCompat.startForegroundService(ctx, intent)
+                        } catch (_: RuntimeException) {
+                            Toast.makeText(ctx, "Unable to start download", Toast.LENGTH_LONG).show()
+                        }
+                    }.show()
+            }.show()
     }
 }
